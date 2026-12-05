@@ -35,10 +35,13 @@ struct MenuBarView: View {
         VStack(spacing: 8) {
             MenuBarHeader(display: display, canCheckUpdates: model.canCheckUpdates, actions: model.actions)
             LevelsTile(display: display, revision: model.revision, actions: model.actions)
+            // The picture mode names are long ("HDR True Black 400"); the status light needs only a switch.
             HStack(alignment: .top, spacing: 8) {
                 PictureModeTile(display: display, actions: model.actions)
                 StatusLightTile(display: display, actions: model.actions)
+                    .frame(width: 128)
             }
+            .fixedSize(horizontal: false, vertical: true)
             AmbiglowTile(display: display, actions: model.actions)
             PictureInPictureTile(display: display, actions: model.actions)
             HStack(alignment: .center) {
@@ -60,12 +63,14 @@ struct MenuBarView: View {
 // MARK: - Building blocks
 
 private struct Tile<Content: View>: View {
+    /// Half-width tiles side by side stretch to the taller one.
+    var stretches = false
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) { content }
             .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: stretches ? .infinity : nil, alignment: .topLeading)
             .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 }
@@ -226,7 +231,7 @@ private struct PictureModeTile: View {
     let actions: MenuBarActions
 
     var body: some View {
-        Tile {
+        Tile(stretches: true) {
             TileTitle(title: "Bildmodus")
             ChoicePicker(label: "Bildmodus", options: display.imageOptions, selection: display.imageSelection) {
                 actions.set("image", $0)
@@ -241,7 +246,7 @@ private struct StatusLightTile: View {
     let actions: MenuBarActions
 
     var body: some View {
-        Tile {
+        Tile(stretches: true) {
             HStack {
                 Text("Statuslicht").font(.caption.weight(.semibold))
                 Spacer(minLength: 4)
