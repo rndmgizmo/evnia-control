@@ -133,6 +133,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
     private var quickState: [Int: VCPValue] = [:]
     private var ownColorActive = false
     private var pendingPage = false
+    // Connection lifecycle: USB hot-plug, wake from sleep, retries and quitting.
+    private var usbWatcher: USBDeviceWatcher?
+    private var connectionSync: DispatchWorkItem?
+    private var pendingSync = false
+    private var connectRetries = 0
+    private var pendingTermination: Int?
+    private var terminationAttempt = 0
+    private var powerOffPending = false
+    private var updateRelaunchPending = false
+    private static let terminationTimeout: TimeInterval = 8
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let backgroundLaunch = AppLaunchMode.startsInBackground(event:NSAppleEventManager.shared().currentAppleEvent,arguments:CommandLine.arguments)
@@ -207,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
         let updateTab = NSTabViewItem(identifier:"updates"); updateTab.label = "App"; updateTab.view = updateView.view
         tabs.addTabViewItem(updateTab)
         loginItem.onUpdate = { [weak self] in self?.updateView?.refresh() }
+        updates.onWillRelaunch = { [weak self] in self?.updateRelaunchPending = true }
         updates.onUpdate = { [weak self] in self?.updateView.refresh(); self?.quickMenu?.setUpdateAvailable(self?.updates.canCheck ?? false) }
         root.addArrangedSubview(tabs)
         tabs.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
@@ -248,11 +259,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
         }
         statusItem.button?.target = self; statusItem.button?.action = #selector(toggleQuickMenu)
         if !backgroundLaunch { showWindow() }
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(systemWillPowerOff), name: NSWorkspace.willPowerOffNotification, object: nil)
         if CommandLine.arguments.contains("--ui-preview") {
             connection.stringValue = "Oberflächenvorschau · keine Monitorverbindung"
             status.stringValue = "Vorschau: Monitor und Statuslicht werden nicht angesteuert."
             setBusy(false)
-        } else { connect(); integrations.start() }
+        } else {
+            usbWatcher = USBDeviceWatcher(devices: [Monitor.ddcDevice, Monitor.lightingDevice]) { [weak self] change in
+                self?.usbChanged(change)
+            }
+            usbWatcher?.start()
+            workspace.addObserver(self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
+            connect(); integrations.start()
+        }
         updates.start()
     }
     private func addFreeColor(to stack: NSStackView) {
@@ -297,6 +317,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
         colorApply?.isEnabled = ledReady && !value; colorRelease?.isEnabled = ledReady && !value
         color.isEnabled = ledReady && !value; colorLevel.isEnabled = ledReady && !value
         quickMenu?.setBusy(value)
+        if !value && pendingSync {
+            pendingSync = false
+            DispatchQueue.main.async { self.syncConnection() }
+        }
     }
     private func connect(forceCapabilities: Bool = false) {
         setBusy(true); status.stringValue = "Funktionsliste wird vom Monitor gelesen …"
@@ -306,6 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
                 let quick = self.loader.quick(caps: capabilities)
                 let lighting = (try? self.monitor.prepareLighting()) != nil
                 DispatchQueue.main.async {
+                    self.connectRetries = 0
                     self.caps = capabilities; self.quickState = quick.state; self.ledReady = lighting; self.setBusy(false)
                     self.updateQuickMenu()
                     self.integrations.refreshOutput()
@@ -322,7 +347,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
                 }
             } catch {
                 let message = String(describing: error)
-                DispatchQueue.main.async { self.setBusy(false); self.status.stringValue = message; self.connection.stringValue = "USB-Verbindung prüfen"; self.updateQuickMenu(message) }
+                DispatchQueue.main.async {
+                    self.setBusy(false); self.status.stringValue = message; self.connection.stringValue = "USB-Verbindung prüfen"; self.updateQuickMenu(message)
+                    self.scheduleConnectRetry()
+                }
             }
         }
     }
@@ -535,15 +563,136 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
         for url in urls { integrations.receive(url) }
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard pendingTermination == nil else { return .terminateLater }
+        let origin = TerminationPolicy.origin(quitEvent: NSAppleEventManager.shared().currentAppleEvent,
+                                              powerOff: powerOffPending, updateRelaunch: updateRelaunchPending)
         integrations.stop(); lightingRequest.invalidate()
+        connectionSync?.cancel(); pendingSync = false
         setBusy(true)
+        terminationAttempt += 1
+        let attempt = terminationAttempt
+        pendingTermination = attempt
         queue.async {
-            do { try self.integrationLighting.restore(); try self.monitor.disconnect(); DispatchQueue.main.async { NSApp.reply(toApplicationShouldTerminate: true) } }
-            catch {
-                DispatchQueue.main.async { self.integrations.start(); self.setBusy(false); self.status.stringValue = "LED-Rückgabe fehlgeschlagen: \(error)"; NSApp.reply(toApplicationShouldTerminate: false) }
-            }
+            var failure: Error?
+            do { try self.integrationLighting.restore(); try self.monitor.disconnect() } catch { failure = error }
+            let result = failure
+            // A thrown error means our own light was on the LEDs and could not be handed back.
+            DispatchQueue.main.async { self.finishTermination(attempt, origin: origin, error: result, lightingOwned: true) }
+        }
+        // The USB queue may be busy (first capability read takes ~14 s) or hang on a dead device.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.terminationTimeout) {
+            self.finishTermination(attempt, origin: origin,
+                                   error: EvniaError.invalid("Der Monitor ist beschäftigt oder antwortet nicht."),
+                                   lightingOwned: self.ownColorActive || self.statusLightActive)
         }
         return .terminateLater
+    }
+    private func finishTermination(_ attempt: Int, origin: QuitOrigin, error: Error?, lightingOwned: Bool) {
+        guard pendingTermination == attempt else { return }
+        pendingTermination = nil
+        guard let error, TerminationPolicy.decide(restored: false, lightingOwned: lightingOwned, origin: origin) == .ask else {
+            NSApp.reply(toApplicationShouldTerminate: true); return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Beleuchtung konnte nicht zurückgegeben werden"
+        alert.informativeText = "\(error)\n\nBeim Beenden bleibt die zuletzt vom Mac gesendete Farbe am Monitor. Später lässt sie sich in Evnia Control mit „Zur Monitorsteuerung“ oder im Monitormenü unter Ambiglow zurücksetzen."
+        alert.addButton(withTitle: "Trotzdem beenden")
+        alert.addButton(withTitle: "Abbrechen")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSApp.reply(toApplicationShouldTerminate: true)
+        } else {
+            NSApp.reply(toApplicationShouldTerminate: false)
+            // The quit attempt already dropped the USB handles; start over from a clean connection.
+            integrations.start(); setBusy(false)
+            markDisconnected("LED-Rückgabe fehlgeschlagen · Verbindung wird neu aufgebaut …")
+            status.stringValue = "LED-Rückgabe fehlgeschlagen: \(error)"
+            scheduleConnectionSync(after: 1)
+        }
+    }
+    @objc private func systemWillPowerOff(_ notification: Notification) {
+        powerOffPending = true
+        // If the user cancels the log out or shutdown, a later ⌘Q is a normal manual quit again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { self.powerOffPending = false }
+    }
+
+    // MARK: Automatic reconnection
+
+    private func usbChanged(_ change: USBDeviceWatcher.Change) {
+        guard pendingTermination == nil else { return }
+        if change == .removed { markDisconnected("Monitor-USB getrennt · verbindet automatisch, sobald er wieder da ist") }
+        else { connectRetries = 0 }
+        // Hub, DDC bridge and LED controller enumerate one after another; let them settle.
+        scheduleConnectionSync(after: change == .removed ? 1 : 2.5)
+    }
+    /// Forget the connection without talking to the device: its old handles cannot restore anything.
+    private func markDisconnected(_ message: String) {
+        lightingRequest.invalidate()
+        caps = nil; ledReady = false; statusLightActive = false; ownColorActive = false; quickState = [:]
+        queue.async {
+            self.integrationLighting.discard()
+            try? self.monitor.disconnect()
+            self.loader.invalidate()
+        }
+        for row in rows.flatMap({ $0 }) { row.enabled = false }
+        setBusy(busy)
+        connection.stringValue = message
+        updateQuickMenu(message)
+    }
+    private func scheduleConnectionSync(after delay: TimeInterval) {
+        connectionSync?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.syncConnection() }
+        connectionSync = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+    private func syncConnection() {
+        guard pendingTermination == nil else { return }
+        if caps != nil {
+            // The LED controller can enumerate after the DDC bridge, e.g. while the monitor powers up.
+            if !ledReady && USBDeviceWatcher.isPresent(Monitor.lightingDevice) { retryLighting() }
+            return
+        }
+        guard USBDeviceWatcher.isPresent(Monitor.ddcDevice) else {
+            let message = "Monitor-USB nicht gefunden · verbindet automatisch, sobald er erscheint"
+            connection.stringValue = message; updateQuickMenu(message)
+            return
+        }
+        if busy { pendingSync = true; return }
+        connect()
+    }
+    private func retryLighting() {
+        queue.async {
+            guard (try? self.monitor.prepareLighting()) != nil else { return }
+            DispatchQueue.main.async {
+                guard self.caps != nil, !self.ledReady else { return }
+                self.ledReady = true; self.setBusy(self.busy)
+                self.integrations.refreshOutput(); self.updateQuickMenu()
+            }
+        }
+    }
+    /// A monitor that is still starting up may be present but not answer yet.
+    private func scheduleConnectRetry() {
+        guard pendingTermination == nil, connectRetries < 4 else { return }
+        connectRetries += 1
+        scheduleConnectionSync(after: Double(connectRetries) * 5)
+    }
+    @objc private func systemDidWake(_ notification: Notification) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.verifyConnectionAfterWake() }
+    }
+    private func verifyConnectionAfterWake() {
+        guard pendingTermination == nil else { return }
+        guard caps != nil else { syncConnection(); return }
+        queue.async {
+            // readControl retries and reopens dropped handles, so a failure here means the device is not usable.
+            let alive = (try? self.monitor.readControl(0x10)) != nil
+            guard !alive else { return }
+            DispatchQueue.main.async {
+                guard self.pendingTermination == nil, self.caps != nil else { return }
+                self.markDisconnected("Monitor nach dem Ruhezustand nicht erreichbar · verbindet erneut …")
+                self.scheduleConnectionSync(after: 1)
+            }
+        }
     }
     @objc private func closeMainWindow() { window.performClose(nil) }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

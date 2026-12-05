@@ -44,25 +44,44 @@ final class Monitor {
         0,0,0,0,0,0,0,0,0,0,255,0,0,0,0,0,
         0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 
+    static let ddcDevice = USBDeviceID(vendorID: 0x2109, productID: 0x8884)
+    static let lightingDevice = USBDeviceID(vendorID: 0x0CF2, productID: 0xB201)
+
     private func bridge() throws -> USBDeviceInterface {
         if let ddc { return ddc }
-        let opened = try USBDeviceInterface(vendorID: 0x2109, productID: 0x8884)
+        let opened = try USBDeviceInterface(vendorID: Self.ddcDevice.vendorID, productID: Self.ddcDevice.productID)
         ddc = opened
         return opened
     }
     private func lighting() throws -> USBDeviceInterface {
         if let leds { return leds }
-        let opened = try USBDeviceInterface(vendorID: 0x0CF2, productID: 0xB201)
+        let opened = try USBDeviceInterface(vendorID: Self.lightingDevice.vendorID, productID: Self.lightingDevice.productID)
         leds = opened
         return opened
+    }
+    /// Errors after which a handle can never work again (device removed, re-enumerated after
+    /// monitor standby, KVM switch). Such a handle is dropped, so the next request reopens the device.
+    static func isDeadHandle(_ error: Error) -> Bool {
+        guard case let EvniaError.requestFailed(_, code) = error else { return false }
+        return [kIOReturnNoDevice, kIOReturnNotAttached, kIOReturnNotOpen, kIOReturnNotResponding,
+                kIOReturnOffline, kIOReturnAborted].contains(code)
+    }
+    private func ddcTransfer(bmRequestType: UInt8, bRequest: UInt8, wIndex: UInt16, bytes: inout [UInt8]) throws {
+        let device = try bridge()
+        do {
+            try device.controlTransfer(bmRequestType: bmRequestType, bRequest: bRequest, wValue: 0, wIndex: wIndex,
+                                       bytes: &bytes, timeoutMilliseconds: 2000, address: 0x10)
+        } catch {
+            if Self.isDeadHandle(error), ddc === device { ddc = nil }
+            throw error
+        }
     }
     func capabilityCacheIdentity() throws -> String? { try bridge().sessionIdentity }
     func ddcWrite(_ body: [UInt8]) throws {
         let remaining = 0.06 - Date().timeIntervalSince(lastDDC)
         if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
         var packet = body + [body.reduce(0, ^)]
-        try bridge().controlTransfer(bmRequestType: 0x40, bRequest: 0xB2, wValue: 0, wIndex: 0,
-                                    bytes: &packet, timeoutMilliseconds: 2000, address: 0x10)
+        try ddcTransfer(bmRequestType: 0x40, bRequest: 0xB2, wIndex: 0, bytes: &packet)
         lastDDC = Date()
     }
     static func parseBrightness(_ data: [UInt8]) throws -> Brightness {
@@ -83,8 +102,7 @@ final class Monitor {
         try ddcWrite(body)
         Thread.sleep(forTimeInterval: 0.18)
         var response = [UInt8](repeating: 0, count: 32)
-        try bridge().controlTransfer(bmRequestType: 0xC0, bRequest: 0xA3, wValue: 0, wIndex: 0x6f,
-                                    bytes: &response, timeoutMilliseconds: 2000, address: 0x10)
+        try ddcTransfer(bmRequestType: 0xC0, bRequest: 0xA3, wIndex: 0x6f, bytes: &response)
         return response
     }
     func brightness() throws -> Brightness {
@@ -115,9 +133,16 @@ final class Monitor {
     }
     private func ledTransfer(_ address: UInt16, _ data: [UInt8], read: Bool = false) throws -> [UInt8] {
         var bytes = data
-        try lighting().controlTransfer(bmRequestType: read ? 0xc0 : 0x40, bRequest: read ? 0x81 : 0x80,
+        let device = try lighting()
+        do {
+            try device.controlTransfer(bmRequestType: read ? 0xc0 : 0x40, bRequest: read ? 0x81 : 0x80,
                                        wValue: 0, wIndex: address, bytes: &bytes,
                                        timeoutMilliseconds: 2000, address: address)
+        } catch {
+            // Keep `captured`: after reopening, a release still hands the LEDs back to the monitor.
+            if Self.isDeadHandle(error), leds === device { leds = nil }
+            throw error
+        }
         return bytes
     }
     func prepareLighting() throws -> String {

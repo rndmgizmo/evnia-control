@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() { print("FAIL \(message)"); exit(1) }
 }
@@ -50,4 +51,28 @@ require(cache.load(identity: "connection-a", now: date.addingTimeInterval(86401)
 cache.save("corrupt", identity: "connection-a", now: date)
 require(cache.load(identity: "connection-a", now: date) == nil, "corrupt capability rejection")
 require(StateLoader.dependencies(for: controlPages[0]) == [0xdc], "picture reads only needed prerequisites")
-print("PASS deduplication, packed values, shared cache, manual refresh, expiry, invalidation, EQ bands, read failures, capability identity and corruption")
+// Dead USB handles are dropped; ordinary protocol or timeout errors keep the connection.
+require(Monitor.isDeadHandle(EvniaError.requestFailed(address: 0x10, code: kIOReturnNoDevice)), "removed device drops handle")
+require(Monitor.isDeadHandle(EvniaError.requestFailed(address: 0xe100, code: kIOReturnNotResponding)), "unresponsive device drops handle")
+require(!Monitor.isDeadHandle(EvniaError.requestFailed(address: 0x10, code: kIOReturnTimeout)), "timeout keeps handle")
+require(!Monitor.isDeadHandle(EvniaError.invalid("checksum")), "protocol error keeps handle")
+// Quitting: never block log out, shutdown or an update; ask only on a manual quit with our light stuck.
+func quitEvent(reason: UInt32?) -> NSAppleEventDescriptor {
+    let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication),
+                                       targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    if let reason { event.setAttribute(NSAppleEventDescriptor(enumCode: reason), forKeyword: AEKeyword(kAEQuitReason)) }
+    return event
+}
+require(TerminationPolicy.origin(quitEvent: nil, powerOff: false, updateRelaunch: false) == .user, "menu quit is manual")
+require(TerminationPolicy.origin(quitEvent: quitEvent(reason: nil), powerOff: false, updateRelaunch: false) == .user, "Dock quit is manual")
+require(TerminationPolicy.origin(quitEvent: quitEvent(reason: UInt32(kAELogOut)), powerOff: false, updateRelaunch: false) == .system, "log out quit reason")
+require(TerminationPolicy.origin(quitEvent: quitEvent(reason: UInt32(kAEShutDown)), powerOff: false, updateRelaunch: false) == .system, "shutdown quit reason")
+require(TerminationPolicy.origin(quitEvent: nil, powerOff: true, updateRelaunch: false) == .system, "power-off notification")
+require(TerminationPolicy.origin(quitEvent: quitEvent(reason: UInt32(kAELogOut)), powerOff: false, updateRelaunch: true) == .update, "update relaunch")
+require(TerminationPolicy.decide(restored: false, lightingOwned: true, origin: .user) == .ask, "manual quit with stuck light asks")
+require(TerminationPolicy.decide(restored: false, lightingOwned: true, origin: .system) == .terminate, "system quit never blocked")
+require(TerminationPolicy.decide(restored: false, lightingOwned: true, origin: .update) == .terminate, "update never blocked")
+require(TerminationPolicy.decide(restored: false, lightingOwned: false, origin: .user) == .terminate, "timeout without own light quits")
+require(TerminationPolicy.decide(restored: true, lightingOwned: true, origin: .user) == .terminate, "restored light quits")
+require(!USBDeviceWatcher.isPresent(USBDeviceID(vendorID: 0xFFFF, productID: 0xFFFE)), "absent device not present")
+print("PASS deduplication, packed values, shared cache, manual refresh, expiry, invalidation, EQ bands, read failures, capability identity and corruption, dead USB handles, quit policy")

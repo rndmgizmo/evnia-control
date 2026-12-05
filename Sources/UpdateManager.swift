@@ -3,10 +3,13 @@ import Sparkle
 
 /// Sparkle owns downloading, signature verification, atomic replacement and relaunch.
 /// Its normal termination request passes through AppDelegate's queued LED restoration.
-final class UpdateManager: NSObject {
-    private let controller = SPUStandardUpdaterController(startingUpdater:false,updaterDelegate:nil,userDriverDelegate:nil)
+final class UpdateManager: NSObject, SPUUpdaterDelegate {
+    private lazy var controller = SPUStandardUpdaterController(startingUpdater:false,updaterDelegate:self,userDriverDelegate:nil)
     private var observation: NSKeyValueObservation?
     var onUpdate: (() -> Void)?
+    /// Called right before Sparkle quits the app to install an update.
+    var onWillRelaunch: (() -> Void)?
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) { onWillRelaunch?() }
     var canCheck: Bool { controller.updater.canCheckForUpdates }
     var automaticChecks: Bool { controller.updater.automaticallyChecksForUpdates }
     var lastCheck: Date? { controller.updater.lastUpdateCheckDate }

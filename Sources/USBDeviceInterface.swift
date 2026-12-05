@@ -4,6 +4,11 @@ import Darwin
 import IOKit
 import IOKit.usb
 
+struct USBDeviceID: Hashable {
+    let vendorID: UInt16
+    let productID: UInt16
+}
+
 final class USBDeviceInterface {
     private typealias DeviceInterfacePointer = UnsafeMutablePointer<UnsafeMutablePointer<IOUSBDeviceInterface942>?>
     private typealias PluginInterfacePointer = UnsafeMutablePointer<UnsafeMutablePointer<IOCFPlugInInterface>?>
