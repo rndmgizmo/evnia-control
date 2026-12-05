@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "discord",
+  "name": "Discord · Beta",
+  "kind": "accessibility",
+  "bundleIdentifiers": ["com.hnc.Discord", "com.hnc.DiscordPTB", "com.hnc.DiscordCanary"],
+  "callButtons": ["Disconnect", "Disconnect from voice", "Leave call", "Leave voice channel", "Trennen", "Verbindung trennen", "Anruf verlassen", "Sprachkanal verlassen"],
+  "mutedButtons": ["Unmute", "Unmute microphone", "Stummschaltung aufheben", "Mikrofon aktivieren"],
+  "unmutedButtons": ["Mute", "Mute microphone", "Stummschalten", "Mikrofon stummschalten"],
+  "muteToggleLabels": ["Mute", "Stummschalten", "Mikrofon stummschalten"]
+}

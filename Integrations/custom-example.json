@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "my-app",
+  "name": "Eigene App · Ereignisse",
+  "kind": "event",
+  "bundleIdentifiers": [],
+  "callButtons": [],
+  "mutedButtons": [],
+  "unmutedButtons": [],
+  "muteToggleLabels": []
+}

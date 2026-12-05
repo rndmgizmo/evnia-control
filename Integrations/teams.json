@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "teams",
+  "name": "Microsoft Teams · App & PWA · Beta",
+  "kind": "accessibility",
+  "bundleIdentifiers": [
+    "com.microsoft.teams2",
+    "com.microsoft.teams",
+    "com.brave.Browser.app.ompifgpmddkgmclendfeacglnodjjndh"
+  ],
+  "callButtons": [
+    "Leave",
+    "Leave call",
+    "Hang up",
+    "Verlassen",
+    "Anruf verlassen",
+    "Auflegen"
+  ],
+  "mutedButtons": [
+    "Unmute",
+    "Unmute microphone",
+    "Turn microphone on",
+    "Stummschaltung aufheben",
+    "Mikrofon einschalten",
+    "Mikrofon aktivieren",
+    "Mikrofon wieder aktivieren",
+    "Mikrofon erneut aktivieren"
+  ],
+  "unmutedButtons": [
+    "Mute",
+    "Mute microphone",
+    "Turn microphone off",
+    "Stummschalten",
+    "Mikrofon stummschalten",
+    "Mikrofon ausschalten",
+    "Mikrofon deaktivieren"
+  ],
+  "muteToggleLabels": [],
+  "presenceRules": {
+    "profilePrefixes": [
+      "Ihr Profil, Status",
+      "Your profile, status"
+    ],
+    "available": [
+      "Verfügbar",
+      "Available"
+    ],
+    "busy": [
+      "Beschäftigt",
+      "Busy",
+      "Nicht stören",
+      "Do not disturb"
+    ],
+    "away": [
+      "Abwesend",
+      "Away",
+      "Bin gleich zurück",
+      "Be right back"
+    ],
+    "offline": [
+      "Offline",
+      "Als offline anzeigen",
+      "Appear offline"
+    ],
+    "profileMenuNames": [
+      "Liste der Konto-Manager-Optionen",
+      "List of account manager options"
+    ],
+    "profileSuffixes": [
+      ", Status ändern",
+      ", Change status"
+    ]
+  },
+  "clients": [
+    {
+      "name": "Teams Desktop",
+      "bundleIdentifiers": [
+        "com.microsoft.teams2"
+      ]
+    },
+    {
+      "name": "Teams Classic",
+      "bundleIdentifiers": [
+        "com.microsoft.teams"
+      ]
+    },
+    {
+      "name": "Teams PWA (Brave)",
+      "bundleIdentifiers": [
+        "com.brave.Browser.app.ompifgpmddkgmclendfeacglnodjjndh"
+      ]
+    }
+  ]
+}

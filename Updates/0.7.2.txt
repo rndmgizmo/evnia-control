@@ -1,0 +1,7 @@
+Evnia Control 0.7.2
+
+• Neue Option „Beim Anmelden starten“ unter App → App-Einstellungen. Ein Anmeldestart öffnet nur die Menübar, ohne Fenster oder Dock-Symbol.
+• Der Schalter zeigt den macOS-Status einschließlich eventuell nötiger Freigabe in den Anmeldeobjekten an.
+• Versionsanzeige direkt im Hauptfenster, in der Menübar-Schnellsteuerung und in den App-Einstellungen.
+• „Nach Updates suchen …“ jetzt zusätzlich gut sichtbar unten im Hauptfenster.
+• App-Einstellungen sind über den Reiter „App“, ⌘, und die Menübar erreichbar.

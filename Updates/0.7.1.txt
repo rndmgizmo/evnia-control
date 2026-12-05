@@ -1,0 +1,5 @@
+Evnia Control 0.7.1
+
+• Fenster schließen (roter Schließknopf oder ⌘W) blendet jetzt auch das Dock-Symbol aus. Evnia Control läuft mit Statuslicht und Schnellsteuerung in der Menübar weiter.
+• „App öffnen“ in der Menübar öffnet das Fenster und zeigt das Dock-Symbol wieder an.
+• „Beenden“ oder ⌘Q beendet die App weiterhin vollständig und gibt die Beleuchtung zurück.

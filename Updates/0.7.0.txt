@@ -1,0 +1,9 @@
+Evnia Control 0.7.0
+
+• Teams Desktop, Teams Classic und die eingerichtete Teams-PWA werden als Varianten derselben Integration angezeigt.
+• Separate Anruffenster werden getrennt ausgewertet; unbekannte Zustände überdecken keinen möglichen Anruf mit einer grünen Präsenzanzeige.
+• Die native Teams-App ist mit synthetischen Oberflächentests vorbereitet. Ein Live-Test mit installierter Teams-App steht aus.
+• Neue Update-Funktion im App-Menü, in der Menüleisten-Schnellsteuerung und im Bereich Updates.
+• Signierte Downloads und signierte Update-Informationen über GitHub Releases. Installation nach Bestätigung; Einstellungen bleiben erhalten.
+
+Apple Silicon, macOS 13 oder neuer. USB-Upstream-Verbindung zum Monitor erforderlich.

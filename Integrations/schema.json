@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evnia Control integration v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "kind",
+    "bundleIdentifiers",
+    "callButtons",
+    "mutedButtons",
+    "unmutedButtons",
+    "muteToggleLabels"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9.-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "kind": {
+      "enum": [
+        "accessibility",
+        "event"
+      ]
+    },
+    "bundleIdentifiers": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 199
+      }
+    },
+    "callButtons": {
+      "$ref": "#/$defs/phrases"
+    },
+    "mutedButtons": {
+      "$ref": "#/$defs/phrases"
+    },
+    "unmutedButtons": {
+      "$ref": "#/$defs/phrases"
+    },
+    "muteToggleLabels": {
+      "$ref": "#/$defs/phrases"
+    },
+    "presenceRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profilePrefixes",
+        "available",
+        "busy",
+        "away",
+        "offline",
+        "profileMenuNames",
+        "profileSuffixes"
+      ],
+      "properties": {
+        "profilePrefixes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 60,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "available": {
+          "$ref": "#/$defs/phrases"
+        },
+        "busy": {
+          "$ref": "#/$defs/phrases"
+        },
+        "away": {
+          "$ref": "#/$defs/phrases"
+        },
+        "offline": {
+          "$ref": "#/$defs/phrases"
+        },
+        "profileMenuNames": {
+          "$ref": "#/$defs/phrases"
+        },
+        "profileSuffixes": {
+          "$ref": "#/$defs/phrases"
+        }
+      }
+    },
+    "clients": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "bundleIdentifiers"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "bundleIdentifiers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 199
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "phrases": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "accessibility"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "bundleIdentifiers": {
+            "minItems": 1
+          },
+          "callButtons": {
+            "minItems": 1
+          },
+          "unmutedButtons": {
+            "minItems": 1
+          }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "mutedButtons": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "muteToggleLabels": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
