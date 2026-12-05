@@ -69,5 +69,6 @@ d = MenuBarDisplay.make(input(caps: nil))
 require(d.connectionState == .disconnected, "no capabilities means disconnected")
 require(!d.brightnessEnabled && !d.volumeEnabled && !d.muteEnabled && !d.imageEnabled && !d.effectsEnabled
         && !d.swatchesEnabled && !d.pipEnabled && !d.swapEnabled, "disconnected disables every control")
+require(MenuBarDisplay.make(input(busy: true)).busy && !MenuBarDisplay.make(input()).busy, "busy shown for progress indicator")
 require(MenuBarDisplay.make(input(caps: nil, messageIsError: true)).connectionState == .error, "failed connection shows error")
 print("PASS menu bar model: percent, HDR lock, picture filter, PiP packed values and visibility, swatches, busy and disconnected")

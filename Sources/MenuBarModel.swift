@@ -62,6 +62,7 @@ struct MenuBarInput {
 struct MenuBarDisplay {
     var connectionState: ConnectionState
     var connection: String
+    var busy: Bool
     var brightnessPercent: Int?
     var brightnessLocked: Bool
     var brightnessEnabled: Bool
@@ -136,6 +137,7 @@ struct MenuBarDisplay {
         return MenuBarDisplay(
             connectionState: caps != nil ? .connected : (input.messageIsError ? .error : .disconnected),
             connection: input.connection,
+            busy: input.busy,
             brightnessPercent: percent(state[0x10]),
             brightnessLocked: hdr,
             brightnessEnabled: usable && state[0x10] != nil && mode != nil && !hdr && advertised(0x10),

@@ -7,7 +7,7 @@ Assets/build-icon.sh
 staging=$(mktemp -d /private/tmp/evnia-build.XXXXXX)
 trap 'rm -rf "$staging"' EXIT
 mkdir -p "$staging/Evnia Control.app/Contents/MacOS" "$staging/Evnia Control.app/Contents/Resources"
-xcrun swiftc -swift-version 5 -target arm64-apple-macosx13.0 -O -module-cache-path "$PWD/build/module-cache" Sources/*.swift -o "$staging/Evnia Control.app/Contents/MacOS/EvniaControl" -framework AppKit -framework IOKit -framework ApplicationServices -framework ServiceManagement -F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx13.0 -O -module-cache-path "$PWD/build/module-cache" Sources/*.swift -o "$staging/Evnia Control.app/Contents/MacOS/EvniaControl" -framework AppKit -framework IOKit -framework ApplicationServices -framework ServiceManagement -framework SwiftUI -F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks
 mkdir -p "$staging/Evnia Control.app/Contents/Frameworks"
 ditto "$sparkle/Sparkle.framework" "$staging/Evnia Control.app/Contents/Frameworks/Sparkle.framework"
 cp "$sparkle/LICENSE" "$staging/Evnia Control.app/Contents/Resources/Sparkle-LICENSE"
