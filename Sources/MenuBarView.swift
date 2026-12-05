@@ -114,6 +114,11 @@ private struct MenuBarHeader: View {
     let canCheckUpdates: Bool
     let actions: MenuBarActions
 
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return "\(info["CFBundleShortVersionString"] as? String ?? "–") (\(info["CFBundleVersion"] as? String ?? "–"))"
+    }
+
     private var dotColor: Color {
         switch display.connectionState {
         case .connected: return .green
@@ -134,6 +139,8 @@ private struct MenuBarHeader: View {
                     Text("USB verbunden").font(.caption).foregroundColor(.secondary)
                 }
                 Menu {
+                    Text("Evnia Control · Version " + appVersion)
+                    Divider()
                     Button("Werte aktualisieren") { actions.refresh() }
                     Button("Integrationen …") { actions.showIntegrations() }
                     Button("App-Einstellungen …") { actions.showAppSettings() }

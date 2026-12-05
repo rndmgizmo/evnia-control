@@ -1,0 +1,8 @@
+Evnia Control 0.7.3
+
+• Neu gestaltete Schnellsteuerung in der Menüleiste: kompakte Kacheln für Helligkeit und Lautstärke, Bildmodus, Statuslicht, Ambiglow und Bild im Bild.
+• Bild im Bild direkt aus der Menüleiste: Aus, PiP oder PbP, Position per Eckwähler, vier Größen, zweite Quelle und Bilder tauschen.
+• Ambiglow mit Farbfeldern (Warmweiß, Blau, Rot, Grün), Farbrad und Rückgabe an die Monitorsteuerung; Effekte weiterhin wählbar.
+• Verbindungsstatus und Fehler sind in der Schnellsteuerung sofort erkennbar; Regler lassen sich auch per Tastatur und VoiceOver bedienen.
+• Robustere USB-Verbindung: Nach Abziehen, Monitor-Neustart oder Ruhezustand verbindet sich die App automatisch neu.
+• Beenden, Abmelden, Neustart und Updates werden nie mehr blockiert; beim manuellen Beenden fragt die App nur, wenn das eigene Licht nicht zurückgegeben werden konnte.
