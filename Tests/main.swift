@@ -75,4 +75,7 @@ require(TerminationPolicy.decide(restored: false, lightingOwned: true, origin: .
 require(TerminationPolicy.decide(restored: false, lightingOwned: false, origin: .user) == .terminate, "timeout without own light quits")
 require(TerminationPolicy.decide(restored: true, lightingOwned: true, origin: .user) == .terminate, "restored light quits")
 require(!USBDeviceWatcher.isPresent(USBDeviceID(vendorID: 0xFFFF, productID: 0xFFFE)), "absent device not present")
+require(quickControlCodes == [0xdc, 0x10, 0x62, 0x8d, 0xe2a019, 0xa5, 0xec, 0x60], "quick controls include PiP state")
+let quickWithoutPiP = try CapabilityMap("(vcp(10 12 62 8D DC E2A019))")
+require(quickControlSpecs(supportedBy: quickWithoutPiP).map(\.code) == [0xdc, 0x10, 0x62, 0x8d, 0xe2a019], "quick completeness counts only advertised codes")
 print("PASS deduplication, packed values, shared cache, manual refresh, expiry, invalidation, EQ bands, read failures, capability identity and corruption, dead USB handles, quit policy")

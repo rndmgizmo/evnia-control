@@ -16,7 +16,12 @@ struct CapabilityCache {
     }
 }
 
-let quickControlCodes = [0xdc, 0x10, 0x62, 0x8d, 0xe2a019]
+let quickControlCodes = [0xdc, 0x10, 0x62, 0x8d, 0xe2a019, 0xa5, 0xec, 0x60]
+/// The quick controls this monitor actually advertises; the loader reads only these.
+func quickControlSpecs(supportedBy caps: CapabilityMap) -> [ControlSpec] {
+    quickControlCodes.compactMap { code in controlPages.flatMap(\.controls).first { $0.code == code } }
+        .filter { caps.supports($0) }
+}
 
 struct StateSnapshot {
     var state: [Int: VCPValue] = [:]
@@ -92,7 +97,6 @@ final class StateLoader {
         return result
     }
     func quick(caps: CapabilityMap, force: Bool = false) -> StateSnapshot {
-        let specs = quickControlCodes.compactMap { code in controlPages.flatMap(\.controls).first { $0.code == code } }
-        return load(specs: specs, dependencies: [], caps: caps, force: force)
+        load(specs: quickControlSpecs(supportedBy: caps), dependencies: [], caps: caps, force: force)
     }
 }

@@ -125,11 +125,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
     private var colorRelease: NSButton!
     private var rows: [[SettingRow]] = []
     private var caps: CapabilityMap?
+    private let quickCodes = quickControlCodes
+    /// Whether the last connect/apply/color/release ended in an error; the menu bar shows that message in red.
+    private var statusIsError = false
     private var busy = false
     private var ledReady = false
     private var statusItem: NSStatusItem!
     private var quickMenu: MenuBarController!
-    private let quickCodes = quickControlCodes
     private var quickState: [Int: VCPValue] = [:]
     private var ownColorActive = false
     private var pendingPage = false
@@ -265,6 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
             connection.stringValue = "Oberflächenvorschau · keine Monitorverbindung"
             status.stringValue = "Vorschau: Monitor und Statuslicht werden nicht angesteuert."
             setBusy(false)
+            quickMenu.showPreview()
         } else {
             usbWatcher = USBDeviceWatcher(devices: [Monitor.ddcDevice, Monitor.lightingDevice]) { [weak self] change in
                 self?.usbChanged(change)
@@ -307,7 +310,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
     @objc private func toggleQuickMenu() { if let button = statusItem.button { quickMenu.toggle(from: button) } }
     private func updateQuickMenu(_ message: String? = nil) {
         quickMenu?.update(state: quickState, caps: caps, ledReady: ledReady, ownColor: ownColorActive, statusLight: statusLightActive,
-                          busy: busy, message: message ?? status.stringValue)
+                          busy: busy, message: message ?? status.stringValue,
+                          connection: connection.stringValue, messageIsError: statusIsError)
     }
     private func setBusy(_ value: Bool) {
         busy = value
@@ -323,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
         }
     }
     private func connect(forceCapabilities: Bool = false) {
-        setBusy(true); status.stringValue = "Funktionsliste wird vom Monitor gelesen …"
+        setBusy(true); statusIsError = false; status.stringValue = "Funktionsliste wird vom Monitor gelesen …"
         queue.async {
             do {
                 let capabilities = try CapabilityMap(self.monitor.capabilities(forceRefresh: forceCapabilities))
@@ -348,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
             } catch {
                 let message = String(describing: error)
                 DispatchQueue.main.async {
+                    self.statusIsError = true
                     self.setBusy(false); self.status.stringValue = message; self.connection.stringValue = "USB-Verbindung prüfen"; self.updateQuickMenu(message)
                     self.scheduleConnectRetry()
                 }
@@ -373,12 +378,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
         guard !busy else { quickMenu?.setMessage("Monitorwerte werden aktualisiert …"); return }
         guard let capabilities = caps else { connect(); return }
         setBusy(true); quickMenu.setMessage("Monitorwerte werden aktualisiert …")
-        let codes = quickCodes
+        let expected = quickControlSpecs(supportedBy: capabilities).count
         queue.async {
             let values = self.loader.quick(caps: capabilities, force: force).state
             DispatchQueue.main.async {
                 self.quickState = values; self.setBusy(false)
-                let text = message ?? (values.count == codes.count ? "Änderungen werden direkt am Monitor bestätigt." : "Einige Monitorwerte sind nicht verfügbar. Bitte USB-Verbindung prüfen.")
+                if message == nil { self.statusIsError = false }
+                let text = message ?? (values.count >= expected ? "Änderungen werden direkt am Monitor bestätigt." : "Einige Monitorwerte sind nicht verfügbar. Bitte USB-Verbindung prüfen.")
                 self.status.stringValue = text; self.updateQuickMenu(text)
                 if self.pendingPage { self.loadPage() }
             }
@@ -451,6 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
                                 lock: self.lockReason(row.spec, state: result.state), error: result.errors[row.spec.id])
                 }
                 self.setBusy(false)
+                if message == nil { self.statusIsError = false }
                 self.status.stringValue = message ?? "Werte vom Monitor geladen. Änderungen werden erst mit „Anwenden“ übertragen."
                 let readCodes = Set(StateLoader.dependencies(for: page) + page.controls.filter { $0.eqBand == nil }.map(\.code))
                 for code in self.quickCodes where readCodes.contains(code) { self.quickState[code] = result.state[code] }
@@ -472,18 +479,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
     private func applySetting(_ spec: ControlSpec, value: Int) {
         guard !busy, let capabilities = caps else { return }
         if (0xe2a019...0xe2a01e).contains(spec.code) { integrations.pauseForManualControl(); lightingRequest.invalidate() }
-        setBusy(true); status.stringValue = "\(spec.title) wird übertragen …"
+        setBusy(true); statusIsError = false; status.stringValue = "\(spec.title) wird übertragen …"
         quickMenu?.setMessage(status.stringValue)
         queue.async {
             self.loader.invalidate()
             let message: String
+            var failed = false
             do {
                 if (0xe2a019...0xe2a01e).contains(spec.code) { try self.integrationLighting.restore() }
                 message = try self.monitor.changeSetting(spec, to: value, caps: capabilities)
             }
-            catch { message = String(describing: error) }
+            catch { message = String(describing: error); failed = true }
             let fresh = self.loader.quick(caps: capabilities).state
+            let captured = failed
             DispatchQueue.main.async {
+                self.statusIsError = captured
                 self.quickState = fresh
                 if (0xe2a019...0xe2a01e).contains(spec.code) { self.statusLightActive = false }
                 if spec.id == "ambiMode" { self.ownColorActive = false }
@@ -499,7 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
         func channel(_ component: CGFloat) -> UInt8 { UInt8(min(255, max(0, (Double(component) * factor * 255).rounded()))) }
         let red = channel(rgb.redComponent), green = channel(rgb.greenComponent), blue = channel(rgb.blueComponent)
         integrations.pauseForManualControl(); lightingRequest.invalidate()
-        setBusy(true); status.stringValue = "Eigene Farbe wird übertragen …"
+        setBusy(true); statusIsError = false; status.stringValue = "Eigene Farbe wird übertragen …"
         quickMenu?.setMessage(status.stringValue)
         queue.async {
             let message: String
@@ -514,13 +524,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
                 message = confirmed ? "Eigene Farbe an alle 44 LEDs übertragen und zurückgelesen." : "Eigene Farbe übertragen; LED-Rücklesen war nicht verfügbar."
             } catch { message = String(describing: error) }
             let captured = active
-            DispatchQueue.main.async { self.statusLightActive = false; self.ownColorActive = captured; self.setBusy(false); self.status.stringValue = message; self.updateQuickMenu(message) }
+            DispatchQueue.main.async { self.statusIsError = !captured; self.statusLightActive = false; self.ownColorActive = captured; self.setBusy(false); self.status.stringValue = message; self.updateQuickMenu(message) }
         }
     }
     @objc private func releaseLighting() {
         guard !busy else { return }
         integrations.pauseForManualControl(); lightingRequest.invalidate()
-        setBusy(true)
+        setBusy(true); statusIsError = false
         queue.async {
             let message: String
             var released = false
@@ -529,6 +539,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTa
             catch { message = String(describing: error) }
             let returned = released
             DispatchQueue.main.async {
+                self.statusIsError = !returned
                 if returned { self.statusLightActive = false; self.ownColorActive = false }
                 self.setBusy(false)
                 if self.window.isVisible { self.loadPage(message: message) }
