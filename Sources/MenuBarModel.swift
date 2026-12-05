@@ -170,3 +170,13 @@ struct MenuBarDisplay {
             messageIsError: input.messageIsError)
     }
 }
+
+/// When a level slider sends: on release of a drag (handled by the view) and for every keyboard or
+/// VoiceOver step, which arrives without a drag. A draft that matches the monitor value is a resync, not a change.
+enum LevelCommit {
+    static func value(draft: Double, editing: Bool, current: Int?) -> Int? {
+        let rounded = Int(draft.rounded())
+        guard !editing, let current, rounded != current else { return nil }
+        return rounded
+    }
+}

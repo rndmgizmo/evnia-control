@@ -71,4 +71,9 @@ require(!d.brightnessEnabled && !d.volumeEnabled && !d.muteEnabled && !d.imageEn
         && !d.swatchesEnabled && !d.pipEnabled && !d.swapEnabled, "disconnected disables every control")
 require(MenuBarDisplay.make(input(busy: true)).busy && !MenuBarDisplay.make(input()).busy, "busy shown for progress indicator")
 require(MenuBarDisplay.make(input(caps: nil, messageIsError: true)).connectionState == .error, "failed connection shows error")
+// Slider: keyboard and VoiceOver changes arrive without a drag; they must still be sent
+require(LevelCommit.value(draft: 80, editing: false, current: 72) == 80, "keyboard slider change is sent")
+require(LevelCommit.value(draft: 80, editing: true, current: 72) == nil, "no send while dragging")
+require(LevelCommit.value(draft: 72.2, editing: false, current: 72) == nil, "resync to the monitor value is not sent back")
+require(LevelCommit.value(draft: 50, editing: false, current: nil) == nil, "unknown value is never sent")
 print("PASS menu bar model: percent, HDR lock, picture filter, PiP packed values and visibility, swatches, busy and disconnected")

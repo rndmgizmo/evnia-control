@@ -209,7 +209,7 @@ private struct LevelSlider: View {
                 .accessibilityHidden(true)
             Slider(value: $draft, in: 0...100) { isEditing in
                 editing = isEditing
-                if !isEditing { commit(Int(draft.rounded())) }
+                if !isEditing, let level = LevelCommit.value(draft: draft, editing: false, current: value) { commit(level) }
             }
             .controlSize(.small)
             .disabled(!enabled)
@@ -221,6 +221,9 @@ private struct LevelSlider: View {
         }
         .onAppear { draft = Double(value ?? 0) }
         .onChange(of: revision) { _ in if !editing { draft = Double(value ?? 0) } }
+        .onChange(of: draft) { new in
+            if let level = LevelCommit.value(draft: new, editing: editing, current: value) { commit(level) }
+        }
     }
 }
 
